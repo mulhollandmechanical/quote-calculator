@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mulholland Mechanical — Instant Estimate</title>
+<style>
+  :root{ --cream:#f3e4c5; --ink:#282828; --red:#9d3236; --paper:#faf3e3; }
+  *{ box-sizing:border-box; margin:0; padding:0; }
+  body{ background:var(--cream); color:var(--ink); font-family:Georgia,'Times New Roman',serif; line-height:1.45; padding:0 0 60px; }
+  .wrap{ max-width:760px; margin:0 auto; padding:0 16px; }
+  header{ background:var(--ink); color:var(--cream); text-align:center; padding:28px 16px 20px; border-bottom:6px double var(--red); }
+  header .badge{ display:inline-block; border:2px solid var(--cream); padding:6px 18px; letter-spacing:4px; font-size:12px; margin-bottom:10px; }
+  header h1{ font-size:30px; letter-spacing:2px; text-transform:uppercase; }
+  header p{ font-size:14px; margin-top:6px; opacity:.85; }
+  header a{ color:var(--cream); text-decoration:underline; }
+  h2{ font-size:18px; letter-spacing:1px; text-transform:uppercase; border-bottom:2px solid var(--ink); padding-bottom:4px; margin:26px 0 12px; }
+  .card{ background:var(--paper); border:1px solid #d8c9a5; border-radius:4px; padding:16px; margin-bottom:14px; }
+  label{ display:block; font-size:14px; font-weight:bold; margin:10px 0 4px; }
+  input[type=text], input[type=number], input[type=tel], input[type=email], textarea, select{
+    width:100%; padding:9px 10px; border:1px solid #b7a67e; border-radius:3px; background:#fff; font-family:inherit; font-size:15px;
+  }
+  .row{ display:flex; gap:10px; flex-wrap:wrap; }
+  .row > div{ flex:1 1 140px; }
+  .job{ display:flex; align-items:center; gap:10px; padding:9px 6px; border-bottom:1px dotted #cbbd97; }
+  .job:last-child{ border-bottom:none; }
+  .job input{ width:18px; height:18px; accent-color:var(--red); }
+  .job .name{ flex:1; font-size:15px; }
+  .job .time{ font-size:13px; color:#6b5d3f; white-space:nowrap; }
+  .radio{ display:flex; align-items:flex-start; gap:10px; padding:7px 0; font-size:15px; }
+  .radio input{ margin-top:3px; accent-color:var(--red); }
+  .fine{ font-size:13px; color:#6b5d3f; margin-top:6px; font-style:italic; }
+  .estimate{ background:var(--ink); color:var(--cream); border-radius:4px; padding:18px; margin-top:22px; }
+  .estimate h2{ color:var(--cream); border-color:var(--red); margin-top:0; }
+  .line{ display:flex; justify-content:space-between; gap:12px; padding:5px 0; border-bottom:1px dotted #5a5a5a; font-size:15px; }
+  .line .r{ white-space:nowrap; }
+  .total{ display:flex; justify-content:space-between; font-size:20px; font-weight:bold; padding-top:12px; margin-top:6px; border-top:2px solid var(--red); }
+  .note{ font-size:12.5px; opacity:.85; margin-top:12px; }
+  .printbar{ text-align:center; margin-top:18px; }
+  button{ font-family:inherit; font-size:15px; background:var(--red); color:#fff; border:none; padding:11px 26px; border-radius:3px; cursor:pointer; letter-spacing:1px; }
+  button:hover{ background:#7f2a2d; }
+  footer{ text-align:center; font-size:13px; margin-top:34px; color:#6b5d3f; }
+  @media print{
+    body{ background:#fff; }
+    .noprint{ display:none; }
+    .estimate{ background:#fff; color:#000; border:2px solid #000; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="badge">EST. HONEST WRENCH WORK</div>
+  <h1>Mulholland Mechanical</h1>
+  <p>Mobile mechanic &middot; Egg Harbor Township, NJ &middot; serving southern &amp; NW New Jersey<br>
+  Call or text <a href="tel:+16093168443">(609) 316-8443</a> &middot; <a href="mailto:mulhollandmechanical@gmail.com">mulhollandmechanical@gmail.com</a></p>
+</header>
+<div class="wrap">
+  <div class="card">
+    <h2>Your Vehicle</h2>
+    <div class="row">
+      <div><label>Year</label><input type="text" id="v-year" placeholder="2012"></div>
+      <div><label>Make</label><input type="text" id="v-make" placeholder="Honda"></div>
+      <div><label>Model</label><input type="text" id="v-model" placeholder="Civic"></div>
+    </div>
+    <label>Engine (optional)</label>
+    <input type="text" id="v-engine" placeholder="2.4L 4-cyl">
+    <label>Mileage (optional)</label>
+    <input type="text" id="v-miles" placeholder="128,000">
+  </div>
+
+  <div class="card">
+    <h2>What do you need done?</h2>
+    <div id="jobs"></div>
+    <p class="fine">Hours are typical flat-rate book times; the exact time for your vehicle is confirmed before work starts.</p>
+  </div>
+
+  <div class="card">
+    <h2>Parts</h2>
+    <div class="radio"><input type="radio" name="parts" id="p-us" value="us" checked onchange="calc()"><label for="p-us" style="font-weight:normal;margin:0">We supply the parts &mdash; billed at list price + 30%. Parts carry warranty through us.</label></div>
+    <div class="radio"><input type="radio" name="parts" id="p-cust" value="cust" onchange="calc()"><label for="p-cust" style="font-weight:normal;margin:0">You supply the parts &mdash; no labor warranty on customer-supplied parts.</label></div>
+    <div id="partsbox" style="display:none">
+      <label>Estimated parts cost at list price ($, optional)</label>
+      <input type="number" id="p-cost" min="0" step="1" placeholder="e.g. 120" oninput="calc()">
+      <p class="fine">Shown with the 30% markup. Final part price is quoted and agreed before any work starts.</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Reach back to you (optional)</h2>
+    <div class="row">
+      <div><label>Name</label><input type="text" id="c-name"></div>
+      <div><label>Phone</label><input type="tel" id="c-phone"></div>
+      <div><label>Email</label><input type="email" id="c-email"></div>
+    </div>
+    <label>Describe what the car is doing (optional)</label>
+    <textarea id="c-notes" rows="3" placeholder="Grinding noise when braking, started last week..."></textarea>
+  </div>
+
+  <div class="estimate">
+    <h2>Your Estimate</h2>
+    <div id="lines"></div>
+    <div class="total"><span>Estimated total</span><span id="total">$0</span></div>
+    <p class="note" id="notes"></p>
+  </div>
+
+  <div class="printbar noprint">
+    <button onclick="window.print()">Print this estimate</button>
+  </div>
+
+  <footer>
+    Labor $80/hr &middot; Diagnostics flat $100 &middot; Parts list +30%<br>
+    Diagnostics: we talk it through with you first &middot; No internal engine work unless discussed ahead of time<br>
+    Estimates are not final quotes. Final price agreed before any wrench turns.
+  </footer>
+</div>
+
+<script>
+// ----- RATES: edit these and the form updates everywhere -----
+var LABOR_RATE = 80;      // $/hr
+var DIAGNOSTIC = 100;     // flat $
+var MARKUP = 0.30;        // parts markup when we supply
+
+// ----- JOBS: name, low hours, high hours. Edit freely. -----
+var JOBS = [
+  { n:"Diagnostic (check engine, no-start, electrical, most systems)", lo:0, hi:0, flat:DIAGNOSTIC },
+  { n:"Oil & filter change", lo:0.4, hi:0.6 },
+  { n:"Brake pads, per axle", lo:0.8, hi:1.2 },
+  { n:"Brake pads + rotors, per axle", lo:1.2, hi:1.8 },
+  { n:"Brake fluid flush", lo:0.6, hi:0.9 },
+  { n:"Shocks or struts, per pair", lo:1.2, hi:2.0 },
+  { n:"Ball joint or tie rod, per side", lo:0.8, hi:1.4 },
+  { n:"Steering rack replacement", lo:2.0, hi:3.5 },
+  { n:"Coolant drain & fill", lo:0.5, hi:0.9 },
+  { n:"Transmission fluid service", lo:0.5, hi:1.0 },
+  { n:"Spark plugs", lo:0.7, hi:1.6 },
+  { n:"Ignition coil", lo:0.4, hi:0.8 },
+  { n:"Valve cover gasket", lo:0.8, hi:1.5 },
+  { n:"Serpentine belt", lo:0.3, hi:0.7 },
+  { n:"Battery replacement", lo:0.2, hi:0.4 }
+];
+
+function money(x){ return "$" + x.toFixed(2); }
+
+var box = document.getElementById("jobs");
+JOBS.forEach(function(j, i){
+  var d = document.createElement("div");
+  d.className = "job";
+  var t = j.flat ? "flat $" + j.flat : j.lo + "\u2013" + j.hi + " hr";
+  d.innerHTML = '<input type="checkbox" id="j' + i + '" onchange="calc()">' +
+    '<span class="name">' + j.n + '</span><span class="time">' + t + '</span>';
+  box.appendChild(d);
+});
+
+function calc(){
+  var lines = document.getElementById("lines");
+  lines.innerHTML = "";
+  var lo = 0, hi = 0, flat = 0, picked = 0, needDiag = false;
+  JOBS.forEach(function(j, i){
+    if(!document.getElementById("j" + i).checked) return;
+    picked++;
+    var d = document.createElement("div");
+    d.className = "line";
+    if(j.flat){
+      flat += j.flat;
+      d.innerHTML = "<span>" + j.n + "</span><span class='r'>" + money(j.flat) + "</span>";
+    } else {
+      lo += j.lo; hi += j.hi;
+      d.innerHTML = "<span>" + j.n + " <small>(" + j.lo + "\u2013" + j.hi + " hr)</small></span><span class='r'>" +
+        money(j.lo * LABOR_RATE) + " \u2013 " + money(j.hi * LABOR_RATE) + "</span>";
+    }
+    lines.appendChild(d);
+    if(!j.flat) needDiag = true;
+  });
+
+  var partsLine = null;
+  var weSupply = document.getElementById("p-us").checked;
+  var pc = parseFloat(document.getElementById("p-cost").value) || 0;
+  document.getElementById("partsbox").style.display = weSupply ? "block" : "none";
+  if(weSupply && pc > 0){
+    var marked = pc * (1 + MARKUP);
+    partsLine = { label:"Parts (list + 30%)", amt:marked };
+  } else if(!weSupply && picked > 0){
+    partsLine = { label:"Your parts (customer-supplied)", amt:0 };
+  }
+  if(partsLine){
+    var d2 = document.createElement("div");
+    d2.className = "line";
+    d2.innerHTML = "<span>" + partsLine.label + "</span><span class='r'>" + money(partsLine.amt) + "</span>";
+    lines.appendChild(d2);
+  }
+
+  var low = flat + lo * LABOR_RATE + (partsLine ? partsLine.amt : 0);
+  var high = flat + hi * LABOR_RATE + (partsLine ? partsLine.amt : 0);
+  var t = document.getElementById("total");
+  t.textContent = (low === high) ? money(low) : money(low) + " \u2013 " + money(high);
+
+  var notes = [];
+  if(picked === 0) notes.push("Pick the jobs above and the estimate fills in.");
+  if(needDiag && !JOBS[0].flatChecked && !document.getElementById("j0").checked)
+    notes.push("Repairs usually start with the flat $100 diagnostic.");
+  if(!weSupply) notes.push("Customer-supplied parts carry no labor warranty.");
+  if(weSupply && pc <= 0 && picked > 0)
+    notes.push("Add an estimated parts cost, or we quote the exact part price before booking.");
+  notes.push("Estimate only. Diagnostic confirms the work; final price agreed with you before we start.");
+  document.getElementById("notes").innerHTML = notes.join(" ");
+}
+calc();
+</script>
+</body>
+</html>
