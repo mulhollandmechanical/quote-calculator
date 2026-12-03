@@ -76,12 +76,12 @@
 
   <div class="card">
     <h2>Parts</h2>
-    <div class="radio"><input type="radio" name="parts" id="p-us" value="us" checked onchange="calc()"><label for="p-us" style="font-weight:normal;margin:0">We supply the parts &mdash; billed at list price + 30%. Parts carry warranty through us.</label></div>
+    <div class="radio"><input type="radio" name="parts" id="p-us" value="us" checked onchange="calc()"><label for="p-us" style="font-weight:normal;margin:0">We supply the parts &mdash; premium, high-quality parts, warranty carried through us.</label></div>
     <div class="radio"><input type="radio" name="parts" id="p-cust" value="cust" onchange="calc()"><label for="p-cust" style="font-weight:normal;margin:0">You supply the parts &mdash; no labor warranty on customer-supplied parts.</label></div>
     <div id="partsbox" style="display:none">
-      <label>Estimated parts cost at list price ($, optional)</label>
+      <label>Estimated parts cost ($, optional)</label>
       <input type="number" id="p-cost" min="0" step="1" placeholder="e.g. 120" oninput="calc()">
-      <p class="fine">Shown with the 30% markup. Final part price is quoted and agreed before any work starts.</p>
+      <p class="fine">Parts sourced and handled through us. Final part price is quoted and agreed before any work starts.</p>
     </div>
   </div>
 
@@ -108,7 +108,7 @@
   </div>
 
   <footer>
-    Labor $80/hr &middot; Diagnostics flat $100 &middot; Parts list +30%<br>
+    Labor $80/hr &middot; Diagnostics flat $100 &middot; Premium parts<br>
     Diagnostics: we talk it through with you first &middot; No internal engine work unless discussed ahead of time<br>
     Estimates are not final quotes. Final price agreed before any wrench turns.
   </footer>
@@ -178,7 +178,7 @@ function calc(){
   document.getElementById("partsbox").style.display = weSupply ? "block" : "none";
   if(weSupply && pc > 0){
     var marked = pc * (1 + MARKUP);
-    partsLine = { label:"Parts (list + 30%)", amt:marked };
+    partsLine = { label:"Parts (sourced through us)", amt:marked };
   } else if(!weSupply && picked > 0){
     partsLine = { label:"Your parts (customer-supplied)", amt:0 };
   }
