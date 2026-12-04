@@ -294,9 +294,17 @@ function submitQuote(){
     + (document.getElementById("j0").checked ? DIAGNOSTIC : 0)
     + (weSupply && pc > 0 ? pc * (1 + MARKUP) : 0);
 
+  var autoText = "Thanks for your quote request! Here is your estimate from Mulholland Mechanical:\n\n" +
+    svc.join("\n") + "\n" + partsLine + "\n" +
+    "Estimated total: $" + total.toFixed(2) + "\n\n" +
+    "This is an estimate, not a final quote. We will confirm details with you by email or text before any work is scheduled.\n\n" +
+    "Mulholland Mechanical\n(609) 316-8443\nmulhollandmechanical@gmail.com";
+
   var payload = {
     _subject: "Quote request from the website estimator",
     _template: "table",
+    _replyto: email,
+    _autoresponse: autoText,
     _captcha: "false",
     "Customer name": document.getElementById("c-name").value.trim() || "(not given)",
     "Customer email": email,
