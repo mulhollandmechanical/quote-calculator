@@ -82,11 +82,7 @@
     <h2>Parts</h2>
     <div class="radio"><input type="radio" name="parts" id="p-us" value="us" checked onchange="calc()"><label for="p-us" style="font-weight:normal;margin:0">We supply the parts &mdash; premium, high-quality parts, warranty carried through us.</label></div>
     <div class="radio"><input type="radio" name="parts" id="p-cust" value="cust" onchange="calc()"><label for="p-cust" style="font-weight:normal;margin:0">You supply the parts &mdash; no labor warranty on customer-supplied parts.</label></div>
-    <div id="partsbox" style="display:none">
-      <label>Estimated parts cost ($, optional)</label>
-      <input type="number" id="p-cost" min="0" step="1" placeholder="e.g. 120" oninput="calc()">
-      <p class="fine">Parts sourced and handled through us. Final part price is quoted and agreed before any work starts.</p>
-    </div>
+    <p class="fine">Parts and supplies are estimated right into your total, from national-average retail pricing and Open Labor Project fluid capacities. The exact part price is quoted and agreed with you before any work starts.</p>
   </div>
 
   <div class="card">
@@ -125,7 +121,7 @@
 // ----- RATES: edit these and the form updates everywhere -----
 var LABOR_RATE = 80;      // $/hr
 var DIAGNOSTIC = 100;     // flat $
-var MARKUP = 0.30;        // parts markup when we supply
+var AREA_ADJUST = 1.00;   // bump parts estimates for your area, e.g. 1.10 for pricier towns
 
 // ----- JOBS -----
 var JOBS = [
@@ -182,6 +178,77 @@ function hoursFor(job){
   return t.g;
 }
 
+// ----- FLUID CAPACITIES (quarts), referenced from Open Labor Project (openlaborproject.com) -----
+// Used to estimate how much fluid a service needs. g = generic default.
+var FLUIDS = {
+  g:                { brake:1.0, oil:5.0, coolant:5.0, atf:4.0 },
+  "honda civic":    { brake:0.9, oil:3.7, coolant:5.2, atf:3.2 },
+  "toyota corolla": { brake:1.0, oil:4.4, coolant:5.7, atf:3.7 }
+};
+
+// ----- PARTS ESTIMATES: national-average retail prices, edit freely -----
+var PARTS = {
+  oil_filter:       9.00,    // oil filter
+  oil_qt:           5.50,    // oil per quart (conventional blend)
+  brake_bottle:     7.00,    // DOT 3 brake fluid, per 12 oz bottle
+  pads_axle:        55.00,   // brake pads, per axle
+  pads_rotors_axle: 140.00,  // pads + rotors, per axle
+  struts_pair:      180.00,  // shocks or struts, per pair
+  balljoint_side:   45.00,   // ball joint or tie rod, per side
+  rack:             420.00,  // steering rack
+  coolant_qt:       4.00,    // premixed coolant per quart
+  atf_qt:           11.00,   // automatic transmission fluid per quart
+  plug:             9.00,    // spark plug each (iridium)
+  coil:             75.00,   // ignition coil
+  vcg:              35.00,   // valve cover gasket set
+  belt:             30.00,   // serpentine belt
+  battery:          170.00   // battery
+};
+
+// Shop supplies: base per job plus hazardous-waste disposal,
+// a share of the parts cost (old fluid, etc).
+var SHOP_SUPPLIES_BASE = 12.50;
+var DISPOSAL_PCT = 0.06;
+
+function fluidsFor(key){
+  var k = key.toLowerCase();
+  if(FLUIDS[k]) return FLUIDS[k];
+  return FLUIDS.g;
+}
+
+function cylOf(){
+  var e = (document.getElementById("v-engine").value || "").toLowerCase();
+  return /v6|6 cyl|6cyl|i6/.test(e) ? 6 : 4;
+}
+
+function partsFor(job){
+  var f = fluidsFor(vehicleKey());
+  var x = 0;
+  switch(job.id){
+    case "oil":        x = f.oil * PARTS.oil_qt + PARTS.oil_filter; break;
+    case "pads":       x = PARTS.pads_axle; break;
+    case "padsrotors": x = PARTS.pads_rotors_axle; break;
+    case "brakeflush": x = Math.ceil(f.brake * 32 / 12) * PARTS.brake_bottle; break;
+    case "struts":     x = PARTS.struts_pair; break;
+    case "balljoint":  x = PARTS.balljoint_side; break;
+    case "rack":       x = PARTS.rack; break;
+    case "coolant":    x = f.coolant * PARTS.coolant_qt; break;
+    case "trans":      x = f.atf * PARTS.atf_qt; break;
+    case "plugs":      x = cylOf() * PARTS.plug; break;
+    case "coil":       x = PARTS.coil; break;
+    case "vcg":        x = PARTS.vcg; break;
+    case "belt":       x = PARTS.belt; break;
+    case "battery":    x = PARTS.battery; break;
+    default:           x = 0;
+  }
+  return x * AREA_ADJUST;
+}
+
+function suppliesFor(partsEst, hasWork){
+  if(!hasWork) return 0;
+  return SHOP_SUPPLIES_BASE + DISPOSAL_PCT * partsEst;
+}
+
 var box = document.getElementById("jobs");
 JOBS.forEach(function(j, i){
   var d = document.createElement("div");
@@ -223,20 +290,28 @@ function calc(){
   });
 
   var weSupply = document.getElementById("p-us").checked;
-  var pc = parseFloat(document.getElementById("p-cost").value) || 0;
-  document.getElementById("partsbox").style.display = weSupply ? "block" : "none";
-  if(weSupply && pc > 0){
-    var marked = pc * (1 + MARKUP);
-    total += marked;
+  var hasWork = picked.some(function(j){ return !j.flat; });
+  var partsEst = 0;
+  if(weSupply) picked.forEach(function(j){ partsEst += partsFor(j); });
+  if(partsEst > 0){
+    total += partsEst;
     var d2 = document.createElement("div");
     d2.className = "line";
-    d2.innerHTML = "<span>Parts (sourced through us)</span><span class='r'>" + money(marked) + "</span>";
+    d2.innerHTML = "<span>Parts est. (high-quality, national avg. retail)</span><span class='r'>" + money(partsEst) + "</span>";
     lines.appendChild(d2);
   } else if(!weSupply && picked.length > 0){
     var d3 = document.createElement("div");
     d3.className = "line";
     d3.innerHTML = "<span>Your parts (customer-supplied)</span><span class='r'>" + money(0) + "</span>";
     lines.appendChild(d3);
+  }
+  var sup = suppliesFor(partsEst, hasWork);
+  if(sup > 0){
+    total += sup;
+    var d4 = document.createElement("div");
+    d4.className = "line";
+    d4.innerHTML = "<span>Shop supplies &amp; disposal est.</span><span class='r'>" + money(sup) + "</span>";
+    lines.appendChild(d4);
   }
 
   document.getElementById("total").textContent = money(total);
@@ -246,8 +321,8 @@ function calc(){
   if(needDiag && !document.getElementById("j0").checked)
     notes.push("Repairs usually start with the flat $100 diagnostic.");
   if(!weSupply) notes.push("Customer-supplied parts carry no labor warranty.");
-  if(weSupply && pc <= 0 && picked.length > 0)
-    notes.push("Add an estimated parts cost, or we quote the exact part price before booking.");
+  if(partsEst > 0)
+    notes.push("Parts and supplies are estimates; the exact part price is quoted and agreed with you before any work starts.");
   if(hoursTotal > 0) notes.push("Labor: " + hoursTotal.toFixed(1) + " hr at $" + LABOR_RATE + "/hr.");
   notes.push("Estimate only. Diagnostic confirms the work; final price agreed with you before we start.");
   document.getElementById("notes").innerHTML = notes.join(" ");
@@ -286,17 +361,22 @@ function submitQuote(){
     }
   });
   var weSupply = document.getElementById("p-us").checked;
-  var pc = parseFloat(document.getElementById("p-cost").value) || 0;
+  var hasWork = picked.some(function(j){ return !j.flat; });
+  var partsEst = 0;
+  if(weSupply) picked.forEach(function(j){ partsEst += partsFor(j); });
+  var supEst = suppliesFor(partsEst, hasWork);
   var partsLine = weSupply
-    ? ("We supply the parts — est. " + (pc > 0 ? "$" + (pc * (1 + MARKUP)).toFixed(2) + " incl. sourcing" : "exact part price quoted before work"))
+    ? ("We supply the parts — est. $" + partsEst.toFixed(2) + " in parts")
     : "Customer supplies parts (no labor warranty)";
   var total = (hoursTotal * LABOR_RATE)
     + (document.getElementById("j0").checked ? DIAGNOSTIC : 0)
-    + (weSupply && pc > 0 ? pc * (1 + MARKUP) : 0);
+    + partsEst + supEst;
 
   var autoText = "Thanks for your quote request! Here is your estimate from Mulholland Mechanical:\n\n" +
     svc.join("\n") + "\n" + partsLine + "\n" +
+    "Shop supplies & disposal est.: $" + supEst.toFixed(2) + "\n" +
     "Estimated total: $" + total.toFixed(2) + "\n\n" +
+    "Parts and supplies are estimates at national-average retail. The exact part price is quoted and agreed with you before any work starts.\n\n" +
     "This is an estimate, not a final quote. We will confirm details with you by email or text before any work is scheduled.\n\n" +
     "Mulholland Mechanical\n(609) 316-8443\nmulhollandmechanical@gmail.com";
 
@@ -312,7 +392,7 @@ function submitQuote(){
     "Vehicle": [document.getElementById("v-year").value.trim(), document.getElementById("v-make").value.trim(), document.getElementById("v-model").value.trim()].filter(Boolean).join(" ") + (document.getElementById("v-engine").value.trim() ? " / " + document.getElementById("v-engine").value.trim() : "") + (document.getElementById("v-miles").value.trim() ? " / " + document.getElementById("v-miles").value.trim() + " mi" : ""),
     "Services requested": svc.join("\n"),
     "Parts": partsLine,
-    "Estimated total": "$" + total.toFixed(2) + " (labor " + hoursTotal.toFixed(1) + " hr at $" + LABOR_RATE + "/hr)",
+    "Estimated total": "$" + total.toFixed(2) + " (labor " + hoursTotal.toFixed(1) + " hr at $" + LABOR_RATE + "/hr" + (partsEst > 0 ? " + est. parts $" + partsEst.toFixed(2) : "") + (supEst > 0 ? " + est. supplies $" + supEst.toFixed(2) : "") + ")",
     "Issue description": document.getElementById("c-notes").value.trim() || "(none given)",
     "Labor source": "Open Labor Project"
   };
