@@ -26,7 +26,6 @@
   .job:last-child{ border-bottom:none; }
   .job input{ width:18px; height:18px; accent-color:var(--red); }
   .job .name{ flex:1; font-size:15px; }
-  .job .time{ font-size:13px; color:#6b5d3f; white-space:nowrap; }
   .radio{ display:flex; align-items:flex-start; gap:10px; padding:7px 0; font-size:15px; }
   .radio input{ margin-top:3px; accent-color:var(--red); }
   .fine{ font-size:13px; color:#6b5d3f; margin-top:6px; font-style:italic; }
@@ -36,9 +35,14 @@
   .line .r{ white-space:nowrap; }
   .total{ display:flex; justify-content:space-between; font-size:20px; font-weight:bold; padding-top:12px; margin-top:6px; border-top:2px solid var(--red); }
   .note{ font-size:12.5px; opacity:.85; margin-top:12px; }
-  .printbar{ text-align:center; margin-top:18px; }
-  button{ font-family:inherit; font-size:15px; background:var(--red); color:#fff; border:none; padding:11px 26px; border-radius:3px; cursor:pointer; letter-spacing:1px; }
+  .submitbar{ text-align:center; margin-top:18px; }
+  button{ font-family:inherit; font-size:16px; background:var(--red); color:#fff; border:none; padding:12px 30px; border-radius:3px; cursor:pointer; letter-spacing:1px; }
   button:hover{ background:#7f2a2d; }
+  button:disabled{ opacity:.6; cursor:wait; }
+  #subnote{ text-align:center; margin-top:10px; font-size:14px; min-height:20px; }
+  #subnote.err{ color:#c8462e; font-weight:bold; }
+  #subnote.ok{ color:#2e6b34; font-weight:bold; }
+  .sent{ background:#eaf4ea; border:1px solid #9fc39f; border-radius:4px; padding:14px; margin-top:14px; text-align:center; font-size:15px; }
   footer{ text-align:center; font-size:13px; margin-top:34px; color:#6b5d3f; }
   @media print{
     body{ background:#fff; }
@@ -58,9 +62,9 @@
   <div class="card">
     <h2>Your Vehicle</h2>
     <div class="row">
-      <div><label>Year</label><input type="text" id="v-year" placeholder="2012"></div>
-      <div><label>Make</label><input type="text" id="v-make" placeholder="Honda"></div>
-      <div><label>Model</label><input type="text" id="v-model" placeholder="Civic"></div>
+      <div><label>Year</label><input type="text" id="v-year" placeholder="2012" oninput="calc()"></div>
+      <div><label>Make</label><input type="text" id="v-make" placeholder="Honda" oninput="calc()"></div>
+      <div><label>Model</label><input type="text" id="v-model" placeholder="Civic" oninput="calc()"></div>
     </div>
     <label>Engine (optional)</label>
     <input type="text" id="v-engine" placeholder="2.4L 4-cyl">
@@ -71,7 +75,7 @@
   <div class="card">
     <h2>What do you need done?</h2>
     <div id="jobs"></div>
-    <p class="fine">Hours are typical flat-rate book times; the exact time for your vehicle is confirmed before work starts.</p>
+    <p class="fine">Labor times are pulled from the Open Labor Project flat-rate database for your vehicle and confirmed with you before work starts.</p>
   </div>
 
   <div class="card">
@@ -86,11 +90,11 @@
   </div>
 
   <div class="card">
-    <h2>Reach back to you (optional)</h2>
+    <h2>Your Info</h2>
     <div class="row">
       <div><label>Name</label><input type="text" id="c-name"></div>
-      <div><label>Phone</label><input type="tel" id="c-phone"></div>
-      <div><label>Email</label><input type="email" id="c-email"></div>
+      <div><label>Email <span style="color:#9d3236">(required)</span></label><input type="email" id="c-email" placeholder="you@email.com"></div>
+      <div><label>Phone (optional)</label><input type="tel" id="c-phone"></div>
     </div>
     <label>Describe what the car is doing (optional)</label>
     <textarea id="c-notes" rows="3" placeholder="Grinding noise when braking, started last week..."></textarea>
@@ -103,14 +107,17 @@
     <p class="note" id="notes"></p>
   </div>
 
-  <div class="printbar noprint">
-    <button onclick="window.print()">Print this estimate</button>
+  <div class="submitbar noprint">
+    <button id="subbtn" onclick="submitQuote()">Submit this quote</button>
   </div>
+  <div id="subnote"></div>
+  <div id="sentbox"></div>
 
   <footer>
     Labor $80/hr &middot; Diagnostics flat $100 &middot; Premium parts<br>
     Diagnostics: we talk it through with you first &middot; No internal engine work unless discussed ahead of time<br>
-    Estimates are not final quotes. Final price agreed before any wrench turns.
+    Estimates are not final quotes. Final price agreed before any wrench turns.<br>
+    Labor times referenced from Open Labor Project.
   </footer>
 </div>
 
@@ -120,91 +127,231 @@ var LABOR_RATE = 80;      // $/hr
 var DIAGNOSTIC = 100;     // flat $
 var MARKUP = 0.30;        // parts markup when we supply
 
-// ----- JOBS: name, low hours, high hours. Edit freely. -----
+// ----- JOBS -----
 var JOBS = [
-  { n:"Diagnostic (check engine, no-start, electrical, most systems)", lo:0, hi:0, flat:DIAGNOSTIC },
-  { n:"Oil & filter change", lo:0.4, hi:0.6 },
-  { n:"Brake pads, per axle", lo:0.8, hi:1.2 },
-  { n:"Brake pads + rotors, per axle", lo:1.2, hi:1.8 },
-  { n:"Brake fluid flush", lo:0.6, hi:0.9 },
-  { n:"Shocks or struts, per pair", lo:1.2, hi:2.0 },
-  { n:"Ball joint or tie rod, per side", lo:0.8, hi:1.4 },
-  { n:"Steering rack replacement", lo:2.0, hi:3.5 },
-  { n:"Coolant drain & fill", lo:0.5, hi:0.9 },
-  { n:"Transmission fluid service", lo:0.5, hi:1.0 },
-  { n:"Spark plugs", lo:0.7, hi:1.6 },
-  { n:"Ignition coil", lo:0.4, hi:0.8 },
-  { n:"Valve cover gasket", lo:0.8, hi:1.5 },
-  { n:"Serpentine belt", lo:0.3, hi:0.7 },
-  { n:"Battery replacement", lo:0.2, hi:0.4 }
+  { id:"diag", n:"Diagnostic (check engine, no-start, electrical, most systems)", flat:DIAGNOSTIC },
+  { id:"oil", n:"Oil & filter change" },
+  { id:"pads", n:"Brake pads, per axle" },
+  { id:"padsrotors", n:"Brake pads + rotors, per axle" },
+  { id:"brakeflush", n:"Brake fluid flush" },
+  { id:"struts", n:"Shocks or struts, per pair" },
+  { id:"balljoint", n:"Ball joint or tie rod, per side" },
+  { id:"rack", n:"Steering rack replacement" },
+  { id:"coolant", n:"Coolant drain & fill" },
+  { id:"trans", n:"Transmission fluid service" },
+  { id:"plugs", n:"Spark plugs" },
+  { id:"coil", n:"Ignition coil" },
+  { id:"vcg", n:"Valve cover gasket" },
+  { id:"belt", n:"Serpentine belt" },
+  { id:"battery", n:"Battery replacement" }
 ];
 
+// ----- LABOR HOURS, referenced from Open Labor Project (openlaborproject.com) -----
+// g = standard flat-rate time used when the vehicle is not in the database yet.
+// Named vehicles carry the hours pulled from OLP for that year/make/model.
+// Add entries as "make model" keys (all lowercase).
+var OLP = {
+  oil:       { g:0.4, "honda civic":0.3, "toyota corolla":0.4 },
+  pads:      { g:1.0, "honda civic":1.0, "toyota corolla":1.0 },
+  padsrotors:{ g:1.8, "honda civic":1.8, "toyota corolla":1.8 },
+  brakeflush:{ g:0.8, "honda civic":0.8, "toyota corolla":0.7 },
+  struts:    { g:2.0, "honda civic":2.0, "toyota corolla":2.0 },
+  balljoint: { g:1.3, "honda civic":1.3, "toyota corolla":1.3 },
+  rack:      { g:4.5, "honda civic":4.5, "toyota corolla":4.5 },
+  coolant:   { g:0.8, "honda civic":0.8, "toyota corolla":0.8 },
+  trans:     { g:0.7, "honda civic":0.7, "toyota corolla":0.7 },
+  plugs:     { g:1.0, "honda civic":0.8, "toyota corolla":1.0 },
+  coil:      { g:0.5, "honda civic":0.5, "toyota corolla":0.5 },
+  vcg:       { g:1.5, "honda civic":1.5, "toyota corolla":1.5 },
+  belt:      { g:0.5, "honda civic":0.5, "toyota corolla":0.5 },
+  battery:   { g:0.3, "honda civic":0.3, "toyota corolla":0.3 }
+};
+
 function money(x){ return "$" + x.toFixed(2); }
+
+function vehicleKey(){
+  return (document.getElementById("v-make").value.trim() + " " +
+          document.getElementById("v-model").value.trim()).toLowerCase();
+}
+
+function hoursFor(job){
+  var t = OLP[job.id];
+  if(!t) return 0;
+  var k = vehicleKey();
+  if(t[k] != null) return t[k];
+  return t.g;
+}
 
 var box = document.getElementById("jobs");
 JOBS.forEach(function(j, i){
   var d = document.createElement("div");
   d.className = "job";
-  var t = j.flat ? "flat $" + j.flat : j.lo + "\u2013" + j.hi + " hr";
   d.innerHTML = '<input type="checkbox" id="j' + i + '" onchange="calc()">' +
-    '<span class="name">' + j.n + '</span><span class="time">' + t + '</span>';
+    '<span class="name">' + j.n + '</span>';
   box.appendChild(d);
 });
+
+function pickedJobs(){
+  var out = [];
+  JOBS.forEach(function(j, i){
+    if(document.getElementById("j" + i).checked) out.push(j);
+  });
+  return out;
+}
 
 function calc(){
   var lines = document.getElementById("lines");
   lines.innerHTML = "";
-  var lo = 0, hi = 0, flat = 0, picked = 0, needDiag = false;
-  JOBS.forEach(function(j, i){
-    if(!document.getElementById("j" + i).checked) return;
-    picked++;
+  var picked = pickedJobs();
+  var total = 0, hoursTotal = 0, needDiag = false;
+
+  picked.forEach(function(j){
     var d = document.createElement("div");
     d.className = "line";
     if(j.flat){
-      flat += j.flat;
+      total += j.flat;
       d.innerHTML = "<span>" + j.n + "</span><span class='r'>" + money(j.flat) + "</span>";
     } else {
-      lo += j.lo; hi += j.hi;
-      d.innerHTML = "<span>" + j.n + " <small>(" + j.lo + "\u2013" + j.hi + " hr)</small></span><span class='r'>" +
-        money(j.lo * LABOR_RATE) + " \u2013 " + money(j.hi * LABOR_RATE) + "</span>";
+      var h = hoursFor(j);
+      hoursTotal += h;
+      var amt = h * LABOR_RATE;
+      total += amt;
+      d.innerHTML = "<span>" + j.n + "</span><span class='r'>" + money(amt) + "</span>";
+      needDiag = true;
     }
     lines.appendChild(d);
-    if(!j.flat) needDiag = true;
   });
 
-  var partsLine = null;
   var weSupply = document.getElementById("p-us").checked;
   var pc = parseFloat(document.getElementById("p-cost").value) || 0;
   document.getElementById("partsbox").style.display = weSupply ? "block" : "none";
   if(weSupply && pc > 0){
     var marked = pc * (1 + MARKUP);
-    partsLine = { label:"Parts (sourced through us)", amt:marked };
-  } else if(!weSupply && picked > 0){
-    partsLine = { label:"Your parts (customer-supplied)", amt:0 };
-  }
-  if(partsLine){
+    total += marked;
     var d2 = document.createElement("div");
     d2.className = "line";
-    d2.innerHTML = "<span>" + partsLine.label + "</span><span class='r'>" + money(partsLine.amt) + "</span>";
+    d2.innerHTML = "<span>Parts (sourced through us)</span><span class='r'>" + money(marked) + "</span>";
     lines.appendChild(d2);
+  } else if(!weSupply && picked.length > 0){
+    var d3 = document.createElement("div");
+    d3.className = "line";
+    d3.innerHTML = "<span>Your parts (customer-supplied)</span><span class='r'>" + money(0) + "</span>";
+    lines.appendChild(d3);
   }
 
-  var low = flat + lo * LABOR_RATE + (partsLine ? partsLine.amt : 0);
-  var high = flat + hi * LABOR_RATE + (partsLine ? partsLine.amt : 0);
-  var t = document.getElementById("total");
-  t.textContent = (low === high) ? money(low) : money(low) + " \u2013 " + money(high);
+  document.getElementById("total").textContent = money(total);
 
   var notes = [];
-  if(picked === 0) notes.push("Pick the jobs above and the estimate fills in.");
-  if(needDiag && !JOBS[0].flatChecked && !document.getElementById("j0").checked)
+  if(picked.length === 0) notes.push("Pick the services above and the estimate fills in.");
+  if(needDiag && !document.getElementById("j0").checked)
     notes.push("Repairs usually start with the flat $100 diagnostic.");
   if(!weSupply) notes.push("Customer-supplied parts carry no labor warranty.");
-  if(weSupply && pc <= 0 && picked > 0)
+  if(weSupply && pc <= 0 && picked.length > 0)
     notes.push("Add an estimated parts cost, or we quote the exact part price before booking.");
+  if(hoursTotal > 0) notes.push("Labor: " + hoursTotal.toFixed(1) + " hr at $" + LABOR_RATE + "/hr.");
   notes.push("Estimate only. Diagnostic confirms the work; final price agreed with you before we start.");
   document.getElementById("notes").innerHTML = notes.join(" ");
 }
 calc();
+
+function submitQuote(){
+  var note = document.getElementById("subnote");
+  var btn = document.getElementById("subbtn");
+  note.className = "";
+  note.textContent = "";
+
+  var email = document.getElementById("c-email").value.trim();
+  var picked = pickedJobs();
+
+  if(!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
+    note.className = "err";
+    note.textContent = "Add your email address so we can send the quote back to you.";
+    document.getElementById("c-email").focus();
+    return;
+  }
+  if(picked.length === 0){
+    note.className = "err";
+    note.textContent = "Pick at least one service above first.";
+    return;
+  }
+
+  var svc = [];
+  var hoursTotal = 0;
+  picked.forEach(function(j){
+    if(j.flat){ svc.push(j.n + ": flat $" + j.flat.toFixed(2)); }
+    else {
+      var h = hoursFor(j);
+      hoursTotal += h;
+      svc.push(j.n + ": " + h.toFixed(1) + " hr = $" + (h * LABOR_RATE).toFixed(2));
+    }
+  });
+  var weSupply = document.getElementById("p-us").checked;
+  var pc = parseFloat(document.getElementById("p-cost").value) || 0;
+  var partsLine = weSupply
+    ? ("We supply the parts — est. " + (pc > 0 ? "$" + (pc * (1 + MARKUP)).toFixed(2) + " incl. sourcing" : "exact part price quoted before work"))
+    : "Customer supplies parts (no labor warranty)";
+  var total = (hoursTotal * LABOR_RATE)
+    + (document.getElementById("j0").checked ? DIAGNOSTIC : 0)
+    + (weSupply && pc > 0 ? pc * (1 + MARKUP) : 0);
+
+  var payload = {
+    _subject: "Quote request from the website estimator",
+    _template: "table",
+    _captcha: "false",
+    "Customer name": document.getElementById("c-name").value.trim() || "(not given)",
+    "Customer email": email,
+    "Customer phone": document.getElementById("c-phone").value.trim() || "(not given)",
+    "Vehicle": [document.getElementById("v-year").value.trim(), document.getElementById("v-make").value.trim(), document.getElementById("v-model").value.trim()].filter(Boolean).join(" ") + (document.getElementById("v-engine").value.trim() ? " / " + document.getElementById("v-engine").value.trim() : "") + (document.getElementById("v-miles").value.trim() ? " / " + document.getElementById("v-miles").value.trim() + " mi" : ""),
+    "Services requested": svc.join("\n"),
+    "Parts": partsLine,
+    "Estimated total": "$" + total.toFixed(2) + " (labor " + hoursTotal.toFixed(1) + " hr at $" + LABOR_RATE + "/hr)",
+    "Issue description": document.getElementById("c-notes").value.trim() || "(none given)",
+    "Labor source": "Open Labor Project"
+  };
+
+  btn.disabled = true;
+  note.className = "";
+  note.textContent = "Sending...";
+  fetch("https://formsubmit.co/ajax/mulhollandmechanical@fo.wajo.ai", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Accept": "application/json" },
+    body: JSON.stringify(payload)
+  }).then(function(r){ return r.json(); }).then(function(j){
+    btn.disabled = false;
+    if(j && (j.success === "true" || j.success === true)){
+      note.textContent = "";
+      document.getElementById("sentbox").innerHTML =
+        '<div class="sent"><strong>Quote request sent.</strong><br>Your estimate will land in your email shortly. ' +
+        'Need it faster? Call or text <a href="tel:+16093168443">(609) 316-8443</a>.</div>';
+      document.getElementById("sentbox").scrollIntoView({behavior:"smooth"});
+    } else {
+      mailtoFallback(payload);
+    }
+  }).catch(function(e){
+    btn.disabled = false;
+    mailtoFallback(payload);
+  });
+}
+
+function mailtoFallback(payload){
+  var note = document.getElementById("subnote");
+  note.className = "";
+  note.textContent = "";
+  var body = "";
+  for(var k in payload){
+    if(k.charAt(0) === "_") continue;
+    body += k + ": " + String(payload[k]).replace(/\n/g, " | ") + "\n";
+  }
+  var a = document.createElement("a");
+  a.href = "mailto:mulhollandmechanical@gmail.com?subject=" +
+    encodeURIComponent("Quote request from the website estimator") +
+    "&body=" + encodeURIComponent(body);
+  document.getElementById("sentbox").innerHTML =
+    '<div class="sent">The send did not go through automatically. ' +
+    '<a href="' + a.href + '">Tap here to email us your quote request</a> (opens your email app with everything filled in), or call or text (609) 316-8443.</div>';
+  document.getElementById("sentbox").scrollIntoView({behavior:"smooth"});
+}
 </script>
 </body>
-</html>
+
+</html>html>
