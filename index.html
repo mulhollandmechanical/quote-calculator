@@ -26,6 +26,15 @@
   .job:last-child{ border-bottom:none; }
   .job input{ width:18px; height:18px; accent-color:var(--red); }
   .job .name{ flex:1; font-size:15px; }
+  details.cat{ border:1px solid #d8c9a5; border-radius:4px; background:#fff; margin-bottom:8px; }
+  details.cat summary{ cursor:pointer; padding:10px 12px; font-weight:bold; font-size:15px; list-style:none; }
+  details.cat summary::-webkit-details-marker{ display:none; }
+  details.cat summary:before{ content:"+"; color:var(--red); font-weight:bold; margin-right:8px; }
+  details.cat[open] summary:before{ content:"\2212"; }
+  details.cat .job{ padding:9px 12px; }
+  .qtywrap{ display:flex; align-items:center; gap:5px; }
+  .qtywrap .qtylab{ display:inline-block; font-size:11.5px; color:#6b5d3f; font-style:italic; font-weight:normal; margin:0; }
+  input.qty{ width:58px; padding:6px 4px; text-align:center; font-size:14px; font-family:inherit; }
   .radio{ display:flex; align-items:flex-start; gap:10px; padding:7px 0; font-size:15px; }
   .radio input{ margin-top:3px; accent-color:var(--red); }
   .fine{ font-size:13px; color:#6b5d3f; margin-top:6px; font-style:italic; }
@@ -67,7 +76,7 @@
       <div><label>Model</label><input type="text" id="v-model" placeholder="Civic" oninput="calc()"></div>
     </div>
     <label>Engine (optional)</label>
-    <input type="text" id="v-engine" placeholder="2.4L 4-cyl">
+    <input type="text" id="v-engine" placeholder="2.4L 4-cyl" oninput="syncPlugQty();calc()">
     <label>Mileage (optional)</label>
     <input type="text" id="v-miles" placeholder="128,000">
   </div>
@@ -123,28 +132,33 @@ var LABOR_RATE = 80;      // $/hr
 var DIAGNOSTIC = 100;     // flat $
 var AREA_ADJUST = 1.00;   // bump parts estimates for your area, e.g. 1.10 for pricier towns
 
-// ----- JOBS -----
+// ----- JOBS, grouped by category -----
 var JOBS = [
-  { id:"diag", n:"Diagnostic (check engine, no-start, electrical, most systems)", flat:DIAGNOSTIC },
-  { id:"oil", n:"Oil & filter change" },
-  { id:"pads", n:"Brake pads, per axle" },
-  { id:"padsrotors", n:"Brake pads + rotors, per axle" },
-  { id:"brakeflush", n:"Brake fluid flush" },
-  { id:"struts", n:"Shocks or struts, per pair" },
-  { id:"balljoint", n:"Ball joint or tie rod, per side" },
-  { id:"rack", n:"Steering rack replacement" },
-  { id:"coolant", n:"Coolant drain & fill" },
-  { id:"trans", n:"Transmission fluid service" },
-  { id:"plugs", n:"Spark plugs" },
-  { id:"coil", n:"Ignition coil" },
-  { id:"vcg", n:"Valve cover gasket" },
-  { id:"belt", n:"Serpentine belt" },
-  { id:"battery", n:"Battery replacement" }
+  { id:"diag",       cat:"Diagnostics",              n:"Diagnostic (check engine, no-start, electrical, most systems)", flat:DIAGNOSTIC },
+  { id:"pads",       cat:"Brakes & suspension",      n:"Brake pads, per axle" },
+  { id:"padsrotors", cat:"Brakes & suspension",      n:"Brake pads + rotors, per axle" },
+  { id:"brakeflush", cat:"Brakes & suspension",      n:"Brake fluid flush" },
+  { id:"struts",     cat:"Brakes & suspension",      n:"Shocks or struts, per pair" },
+  { id:"swaylink",   cat:"Brakes & suspension",      n:"Sway bar link, per side" },
+  { id:"hub",        cat:"Brakes & suspension",      n:"Wheel bearing or hub assembly, per side" },
+  { id:"balljoint",  cat:"Steering & front end",     n:"Ball joint or tie rod, per side" },
+  { id:"ctrlarm",    cat:"Steering & front end",     n:"Control arm, per side" },
+  { id:"oil",        cat:"Fluids & routine service", n:"Oil & filter change" },
+  { id:"coolant",    cat:"Fluids & routine service", n:"Coolant drain & fill" },
+  { id:"trans",      cat:"Fluids & routine service", n:"Transmission fluid service" },
+  { id:"plugs",      cat:"Engine & ignition",        n:"Spark plugs", qty:{ label:"cyl", min:1, max:16, def:function(){ return cylOf(); } } },
+  { id:"coil",       cat:"Engine & ignition",        n:"Ignition coil", qty:{ label:"coils", min:1, max:16, def:function(){ return 1; } } },
+  { id:"vcg",        cat:"Engine & ignition",        n:"Valve cover gasket" },
+  { id:"belt",       cat:"Engine & ignition",        n:"Serpentine belt" },
+  { id:"battery",    cat:"Electrical & starting",    n:"Battery replacement" },
+  { id:"alternator", cat:"Electrical & starting",    n:"Alternator replacement" },
+  { id:"starter",    cat:"Electrical & starting",    n:"Starter replacement" }
 ];
 
 // ----- LABOR HOURS, referenced from Open Labor Project (openlaborproject.com) -----
 // g = standard flat-rate time used when the vehicle is not in the database yet.
-// Named vehicles carry the hours pulled from OLP for that year/make/model.
+// "coil" is the per-coil time (OLP "Ignition Coil - Single", 0.4-0.5 hr on the
+// vehicles checked); it is multiplied by the coil quantity picked above.
 // Add entries as "make model" keys (all lowercase).
 var OLP = {
   oil:       { g:0.4, "honda civic":0.3, "toyota corolla":0.4 },
@@ -153,14 +167,18 @@ var OLP = {
   brakeflush:{ g:0.8, "honda civic":0.8, "toyota corolla":0.7 },
   struts:    { g:2.0, "honda civic":2.0, "toyota corolla":2.0 },
   balljoint: { g:1.3, "honda civic":1.3, "toyota corolla":1.3 },
-  rack:      { g:4.5, "honda civic":4.5, "toyota corolla":4.5 },
+  ctrlarm:   { g:1.5, "honda civic":1.5, "toyota corolla":1.5 },
+  swaylink:  { g:0.8, "honda civic":0.8, "toyota corolla":0.8 },
+  hub:       { g:1.5, "honda civic":1.5, "toyota corolla":1.5 },
   coolant:   { g:0.8, "honda civic":0.8, "toyota corolla":0.8 },
   trans:     { g:0.7, "honda civic":0.7, "toyota corolla":0.7 },
   plugs:     { g:1.0, "honda civic":0.8, "toyota corolla":1.0 },
-  coil:      { g:0.5, "honda civic":0.5, "toyota corolla":0.5 },
+  coil:      { g:0.4, "honda civic":0.4, "toyota corolla":0.4 },
   vcg:       { g:1.5, "honda civic":1.5, "toyota corolla":1.5 },
   belt:      { g:0.5, "honda civic":0.5, "toyota corolla":0.5 },
-  battery:   { g:0.3, "honda civic":0.3, "toyota corolla":0.3 }
+  battery:   { g:0.3, "honda civic":0.3, "toyota corolla":0.3 },
+  alternator:{ g:1.5, "honda civic":1.5, "toyota corolla":1.5 },
+  starter:   { g:1.5, "honda civic":1.5, "toyota corolla":1.5 }
 };
 
 function money(x){ return "$" + x.toFixed(2); }
@@ -195,14 +213,18 @@ var PARTS = {
   pads_rotors_axle: 140.00,  // pads + rotors, per axle
   struts_pair:      180.00,  // shocks or struts, per pair
   balljoint_side:   45.00,   // ball joint or tie rod, per side
-  rack:             420.00,  // steering rack
+  ctrlarm_side:     130.00,  // control arm with bushings and ball joint, per side
+  swaylink_side:    35.00,   // sway bar end link, per side
+  hub_side:         110.00,  // wheel bearing + hub assembly, per side
   coolant_qt:       4.00,    // premixed coolant per quart
   atf_qt:           11.00,   // automatic transmission fluid per quart
   plug:             9.00,    // spark plug each (iridium)
-  coil:             75.00,   // ignition coil
+  coil:             75.00,   // ignition coil, each
   vcg:              35.00,   // valve cover gasket set
   belt:             30.00,   // serpentine belt
-  battery:          170.00   // battery
+  battery:          170.00,  // battery
+  alternator:       260.00,  // alternator
+  starter:          210.00   // starter motor
 };
 
 // Shop supplies: base per job plus hazardous-waste disposal,
@@ -218,7 +240,49 @@ function fluidsFor(key){
 
 function cylOf(){
   var e = (document.getElementById("v-engine").value || "").toLowerCase();
-  return /v6|6 cyl|6cyl|i6/.test(e) ? 6 : 4;
+  if(/v8|8 cyl|8cyl|8 cylinder/.test(e)) return 8;
+  if(/v10|10 cyl|10cyl|10 cylinder/.test(e)) return 10;
+  if(/v12|12 cyl|12cyl|12 cylinder/.test(e)) return 12;
+  if(/v6|6 cyl|6cyl|6 cylinder|i6|straight 6/.test(e)) return 6;
+  if(/3 cyl|3cyl|3 cylinder|v3/.test(e)) return 3;
+  if(/5 cyl|5cyl|5 cylinder/.test(e)) return 5;
+  return 4;
+}
+
+// ----- QUANTITY PICKERS for jobs done more than once on one engine -----
+var qtyTouchedFlag = {};
+function qtyTouched(id){ qtyTouchedFlag[id] = true; }
+function jobById(id){
+  for(var i = 0; i < JOBS.length; i++){ if(JOBS[i].id === id) return JOBS[i]; }
+  return null;
+}
+function qtyOf(id){
+  var j = jobById(id);
+  if(!j || !j.qty) return 1;
+  var el = document.getElementById("q-" + id);
+  var v = el ? parseInt(el.value, 10) : NaN;
+  if(isNaN(v) || v < j.qty.min) v = j.qty.def ? j.qty.def() : 1;
+  if(v > j.qty.max) v = j.qty.max;
+  return v;
+}
+// Re-sync the cylinder count whenever the engine field changes,
+// unless the customer has typed their own number.
+function syncPlugQty(){
+  if(!qtyTouchedFlag["plugs"]){
+    var el = document.getElementById("q-plugs");
+    if(el) el.value = cylOf();
+  }
+}
+
+function jobHours(job){
+  var h = hoursFor(job);
+  if(job.id === "coil") h = h * qtyOf("coil");
+  return h;
+}
+function jobLabel(job){
+  if(job.id === "plugs") return job.n + " (" + qtyOf("plugs") + " cyl)";
+  if(job.id === "coil")  return job.n + " (x" + qtyOf("coil") + ")";
+  return job.n;
 }
 
 function partsFor(job){
@@ -231,14 +295,18 @@ function partsFor(job){
     case "brakeflush": x = Math.ceil(f.brake * 32 / 12) * PARTS.brake_bottle; break;
     case "struts":     x = PARTS.struts_pair; break;
     case "balljoint":  x = PARTS.balljoint_side; break;
-    case "rack":       x = PARTS.rack; break;
+    case "ctrlarm":    x = PARTS.ctrlarm_side; break;
+    case "swaylink":   x = PARTS.swaylink_side; break;
+    case "hub":        x = PARTS.hub_side; break;
     case "coolant":    x = f.coolant * PARTS.coolant_qt; break;
     case "trans":      x = f.atf * PARTS.atf_qt; break;
-    case "plugs":      x = cylOf() * PARTS.plug; break;
-    case "coil":       x = PARTS.coil; break;
+    case "plugs":      x = qtyOf("plugs") * PARTS.plug; break;
+    case "coil":       x = qtyOf("coil") * PARTS.coil; break;
     case "vcg":        x = PARTS.vcg; break;
     case "belt":       x = PARTS.belt; break;
     case "battery":    x = PARTS.battery; break;
+    case "alternator": x = PARTS.alternator; break;
+    case "starter":    x = PARTS.starter; break;
     default:           x = 0;
   }
   return x * AREA_ADJUST;
@@ -249,6 +317,37 @@ function suppliesFor(partsEst, hasWork){
   return SHOP_SUPPLIES_BASE + DISPOSAL_PCT * partsEst;
 }
 
+// ----- RENDER: one expandable group per category -----
+var CATS = [];
+JOBS.forEach(function(j){ if(CATS.indexOf(j.cat) < 0) CATS.push(j.cat); });
+
+var box = document.getElementById("jobs");
+CATS.forEach(function(cat, ci){
+  var d = document.createElement("details");
+  d.className = "cat";
+  if(ci === 0) d.open = true;
+  var rows = "";
+  JOBS.forEach(function(j, i){
+    if(j.cat !== cat) return;
+    var qtyHtml = "";
+    if(j.qty){
+      qtyHtml = '<span class="qtywrap"><label class="qtylab">' + j.qty.label + '</label>' +
+        '<input type="number" class="qty" id="q-' + j.id + '" min="' + j.qty.min + '" max="' + j.qty.max + '" value="' + j.qty.def() + '" onchange="calc()" oninput="qtyTouched(\'' + j.id + '\')"></span>';
+    }
+    rows += '<div class="job"><input type="checkbox" id="j' + i + '" onchange="calc()">' +
+      '<span class="name">' + j.n + '</span>' + qtyHtml + '</div>';
+  });
+  d.innerHTML = '<summary>' + cat + '</summary>' + rows;
+  box.appendChild(d);
+});
+
+function pickedJobs(){
+  var out = [];
+  JOBS.forEach(function(j, i){
+    if(document.getElementById("j" + i).checked) out.push(j);
+  });
+  return out;
+}
 var box = document.getElementById("jobs");
 JOBS.forEach(function(j, i){
   var d = document.createElement("div");
@@ -277,13 +376,13 @@ function calc(){
     d.className = "line";
     if(j.flat){
       total += j.flat;
-      d.innerHTML = "<span>" + j.n + "</span><span class='r'>" + money(j.flat) + "</span>";
+      d.innerHTML = "<span>" + jobLabel(j) + "</span><span class='r'>" + money(j.flat) + "</span>";
     } else {
-      var h = hoursFor(j);
+      var h = jobHours(j);
       hoursTotal += h;
       var amt = h * LABOR_RATE;
       total += amt;
-      d.innerHTML = "<span>" + j.n + "</span><span class='r'>" + money(amt) + "</span>";
+      d.innerHTML = "<span>" + jobLabel(j) + "</span><span class='r'>" + money(amt) + "</span>";
       needDiag = true;
     }
     lines.appendChild(d);
@@ -317,7 +416,7 @@ function calc(){
   document.getElementById("total").textContent = money(total);
 
   var notes = [];
-  if(picked.length === 0) notes.push("Pick the services above and the estimate fills in.");
+  if(picked.length === 0) notes.push("Open a category above, pick the services, and the estimate fills in.");
   if(needDiag && !document.getElementById("j0").checked)
     notes.push("Repairs usually start with the flat $100 diagnostic.");
   if(!weSupply) notes.push("Customer-supplied parts carry no labor warranty.");
@@ -355,9 +454,9 @@ function submitQuote(){
   picked.forEach(function(j){
     if(j.flat){ svc.push(j.n + ": flat $" + j.flat.toFixed(2)); }
     else {
-      var h = hoursFor(j);
+      var h = jobHours(j);
       hoursTotal += h;
-      svc.push(j.n + ": " + h.toFixed(1) + " hr = $" + (h * LABOR_RATE).toFixed(2));
+      svc.push(jobLabel(j) + ": " + h.toFixed(1) + " hr = $" + (h * LABOR_RATE).toFixed(2));
     }
   });
   var weSupply = document.getElementById("p-us").checked;
