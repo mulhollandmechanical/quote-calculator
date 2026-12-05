@@ -348,22 +348,6 @@ function pickedJobs(){
   });
   return out;
 }
-var box = document.getElementById("jobs");
-JOBS.forEach(function(j, i){
-  var d = document.createElement("div");
-  d.className = "job";
-  d.innerHTML = '<input type="checkbox" id="j' + i + '" onchange="calc()">' +
-    '<span class="name">' + j.n + '</span>';
-  box.appendChild(d);
-});
-
-function pickedJobs(){
-  var out = [];
-  JOBS.forEach(function(j, i){
-    if(document.getElementById("j" + i).checked) out.push(j);
-  });
-  return out;
-}
 
 function calc(){
   var lines = document.getElementById("lines");
