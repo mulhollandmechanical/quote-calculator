@@ -413,15 +413,15 @@ function submitQuote(){
         'Need it faster? Call or text <a href="tel:+16093168443">(609) 316-8443</a>.</div>';
       document.getElementById("sentbox").scrollIntoView({behavior:"smooth"});
     } else {
-      mailtoFallback(payload);
+      mailtoFallback(payload, (j && j.message) ? String(j.message) : "the send service rejected the submission");
     }
   }).catch(function(e){
     btn.disabled = false;
-    mailtoFallback(payload);
+    mailtoFallback(payload, (e && e.message) ? ("browser/network error: " + String(e.message)) : "browser or network error");
   });
 }
 
-function mailtoFallback(payload){
+function mailtoFallback(payload, why){
   var note = document.getElementById("subnote");
   note.className = "";
   note.textContent = "";
@@ -429,6 +429,9 @@ function mailtoFallback(payload){
   for(var k in payload){
     if(k.charAt(0) === "_") continue;
     body += k + ": " + String(payload[k]).replace(/\n/g, " | ") + "\n";
+  }
+  if(why){
+    body += "[Auto-send diagnostic for the shop: " + String(why).replace(/\n/g, " ") + "]\n";
   }
   var a = document.createElement("a");
   a.href = "mailto:mulhollandmechanical@gmail.com?subject=" +
